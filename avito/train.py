@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", help="Also write verified test predictions to this CSV")
     parser.add_argument("--semantic", action="store_true")
+    parser.add_argument("--explicit", action="store_true")
     parser.add_argument("--neighbors", action="store_true")
     parser.add_argument("--threshold", type=float, default=0.4)
     args = parser.parse_args()
@@ -31,7 +32,7 @@ def main():
         chats = list(read_chats(DATA_DIR / f"{split}.csv"))
         groups = [list(examples(x, args.semantic)) for x in chats]
         scores = model.score(groups)
-        predictions = [choose(g, s, args.threshold) for g, s in zip(groups, scores)]
+        predictions = [choose(g, s, args.threshold, args.explicit) for g, s in zip(groups, scores)]
         if split == "val":
             report(chats, predictions)
             for name, counts in errors(chats, predictions).items():

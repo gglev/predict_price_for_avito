@@ -24,14 +24,14 @@ def oof(chats, groups, neighbors):
             yield fold, chats[i], groups[i], probs
 
 
-def compare(neighbors, semantic):
+def compare(neighbors, semantic, explicit):
     chats = clean_train(read_chats(DATA_DIR / "train.csv"))
     groups = [list(examples(x, semantic)) for x in chats]
     counts = defaultdict(lambda: np.zeros((3, 3), dtype=int))
     for fold, chat, group, probs in oof(chats, groups, neighbors):
         gold = chat["target"]
         for threshold in GRID:
-            price = choose(group, probs, threshold)
+            price = choose(group, probs, threshold, explicit)
             counts[threshold, chat["vertical"]][fold] += [
                 price != "NONE", gold != "NONE", gold == price != "NONE"
             ]
@@ -50,6 +50,7 @@ def compare(neighbors, semantic):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--semantic", action="store_true")
+    parser.add_argument("--explicit", action="store_true")
     parser.add_argument("--neighbors", action="store_true")
     args = parser.parse_args()
-    compare(args.neighbors, args.semantic)
+    compare(args.neighbors, args.semantic, args.explicit)

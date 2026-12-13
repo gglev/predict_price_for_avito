@@ -36,3 +36,17 @@ def cues(messages, span, left, right, value):
         flags[key + "_short"] = len(text) < 20
         flags[key + "_amount"] = bool(re.search(r"\d\s*(тыс|[р₽к]|млн)|\d{3,}", text))
     return flags
+
+
+def explicit_bid(left, right):
+    """Override uncertain scores only for narrow, local constructions."""
+    if re.search(r"\b(?:скидк[ауи]|доплат[ауые]|доставк[ауи]|скинете|сбросите)\s*(?:в|на)?\s*[:=-]?\s*$", left):
+        return -1
+    if re.match(r"^\s*[,.-]?\s*(?:доплат|скидк|за доставку)", right):
+        return -1
+    if re.search(r"цена\s*[:=-]?\s*$", left) and re.match(r"^\s*актуальн", right):
+        return -1
+    if re.search(r"\b(?:дам|предлагаю|мой бюджет|у меня максимум|готов заплатить)\s*[:=-]?\s*$", left):
+        if not re.search(NONPRICE, right) and not re.search(r"\bне\s+дам\s*$", left):
+            return 1
+    return 0

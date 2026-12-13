@@ -10,7 +10,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
 from .candidates import extract
-from .cues import cues
+from .cues import cues, explicit_bid
 from .rules import OFFER, ACTION, OTHER, amount
 
 SEED = 42
@@ -23,6 +23,7 @@ class Example:
     features: dict
     value: float
     neighbor: str
+    intent: int
 
 
 def normalize(text):
@@ -91,7 +92,7 @@ def examples(chat, semantic=False):
                 nearby.append(role + (snippet[-70:] if j < span.index else snippet[:70]))
             else:
                 nearby.append("empty")
-        yield Example(span.text, context, features, values[i], "|".join(nearby))
+        yield Example(span.text, context, features, values[i], "|".join(nearby), explicit_bid(left, right))
 
 
 class PriceModel:
@@ -127,8 +128,15 @@ class PriceModel:
         return np.split(probs, np.cumsum([len(g) for g in groups])[:-1])
 
 
-def choose(group, scores, threshold):
-    eligible = [(r, score) for r, score in zip(group, scores, strict=True) if score >= threshold]
+def choose(group, scores, threshold, explicit=False):
+    eligible = []
+    for row, score in zip(group, scores, strict=True):
+        if explicit and row.intent:
+            if row.intent < 0:
+                continue
+        elif score < threshold:
+            continue
+        eligible.append((row, score))
     if not eligible:
         return "NONE"
     return max(eligible, key=lambda pair: (pair[0].value, pair[1]))[0].text
