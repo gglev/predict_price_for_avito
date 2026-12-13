@@ -9,7 +9,7 @@ def evaluate(chats, predict):
 
 
 def score_pairs(pairs):
-    """Score an iterable of (labeled chat, prediction) pairs."""
+    """Каждая пара содержит диалог с разметкой и ответ модели."""
     counts = defaultdict(Counter)
     for chat, pred in pairs:
         gold = chat["target"]
@@ -22,9 +22,16 @@ def score_pairs(pairs):
 
     results = {}
     for vertical in VERTICALS:
-        p, t, c = (counts[vertical][key] for key in "PTC")
-        results[vertical] = dict(P=p, T=t, C=c,
-                                 precision=c / p if p else 0,
-                                 recall=c / t if t else 0,
-                                 f1=2 * c / (p + t) if p + t else 0)
-    return results, mean(row["f1"] for row in results.values())
+        stats = counts[vertical]
+        p = stats["P"]
+        t = stats["T"]
+        c = stats["C"]
+        results[vertical] = {
+            "P": p, "T": t, "C": c,
+            "precision": c / p if p else 0,
+            "recall": c / t if t else 0,
+            "f1": 2 * c / (p + t) if p + t else 0,
+        }
+
+    macro_f1 = mean(row["f1"] for row in results.values())
+    return results, macro_f1

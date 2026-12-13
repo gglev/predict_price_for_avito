@@ -1,20 +1,21 @@
-"""Generate out-of-fold predictions on train, grouped by the dialogue."""
+"""Сравниваем пороги на train. Каждый диалог оценивается на отложенной части."""
 import argparse
 from collections import defaultdict
-import numpy as np
+
 from sklearn.model_selection import StratifiedGroupKFold
 
 from .data import DATA_DIR, clean_train, read_chats
-from .metrics import VERTICALS
+from .metrics import VERTICALS, score_pairs
 from .model import PriceModel, SEED, choose, examples
 
+FOLDS = 3
 GRID = [0.2, 0.3, 0.4, 0.5, 0.6]
 
 
 def oof(chats, groups, neighbors, blend):
-    splitter = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=SEED)
+    splitter = StratifiedGroupKFold(n_splits=FOLDS, shuffle=True, random_state=SEED)
     strata = [x["vertical"] + str(x["target"] != "NONE") for x in chats]
-    # Keep identical dialogues together even when their IDs differ.
+    # Одинаковые переписки с разными ID должны попасть в одну часть.
     keys = [str(x["messages"]) for x in chats]
     for fold, (train, test) in enumerate(splitter.split(groups, strata, keys)):
         model = PriceModel(neighbors=neighbors, blend=blend)
@@ -27,24 +28,24 @@ def oof(chats, groups, neighbors, blend):
 def compare(neighbors, semantic, explicit, blend):
     chats = clean_train(read_chats(DATA_DIR / "train.csv"))
     groups = [list(examples(x, semantic)) for x in chats]
-    counts = defaultdict(lambda: np.zeros((3, 3), dtype=int))
+    predictions = defaultdict(list)
+    services_by_fold = defaultdict(list)
     for fold, chat, group, probs in oof(chats, groups, neighbors, blend):
-        gold = chat["target"]
         for threshold in GRID:
             price = choose(group, probs, threshold, explicit)
-            counts[threshold, chat["vertical"]][fold] += [
-                price != "NONE", gold != "NONE", gold == price != "NONE"
-            ]
+            predictions[threshold].append((chat, price))
+            if chat["vertical"] == "Services":
+                services_by_fold[threshold, fold].append((chat, price))
+
     print("threshold", *VERTICALS, "macro", "Services by fold")
     for threshold in GRID:
-        f1 = []
-        for v in VERTICALS:
-            folds = counts[threshold, v]
-            p, t, c = folds.sum(axis=0)
-            f1.append(2 * c / (p + t))
-        service = counts[threshold, "Services"]
-        print(threshold, *[f"{x:.4f}" for x in f1], f"{np.mean(f1):.5f}",
-              np.round(2 * service[:, 2] / service[:, :2].sum(axis=1), 3))
+        rows, macro = score_pairs(predictions[threshold])
+        scores = [f"{rows[v]['f1']:.4f}" for v in VERTICALS]
+        services = []
+        for fold in range(FOLDS):
+            fold_rows, _ = score_pairs(services_by_fold[threshold, fold])
+            services.append(round(fold_rows["Services"]["f1"], 3))
+        print(threshold, *scores, f"{macro:.5f}", services)
 
 
 if __name__ == "__main__":

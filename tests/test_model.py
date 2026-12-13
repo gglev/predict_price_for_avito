@@ -11,6 +11,13 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(choose(group, [0.1, 0.2], 0.5), "NONE")
         self.assertEqual(choose([], [], 0.5), "NONE")
 
+    def test_threshold_and_price_order(self):
+        chat = dict(vertical="Services", messages=[dict(side=False, text="1000 или 1500")])
+        group = list(examples(chat))
+        self.assertEqual(choose(group, [0.8, 0.3], 0.4), "1000")
+        self.assertEqual(choose(group, [0.8, 0.3], 0.3), "1500")
+        self.assertEqual(choose(group, [0.2, 0.3], 0.4), "NONE")
+
     def test_explicit_intent(self):
         for text, scores, expected in [
             ("Скидку 500 сделаете?", [0.98], "NONE"),

@@ -1,4 +1,4 @@
-"""One example per buyer span. Learn which span matches the final target."""
+"""Для каждого кандидата оцениваем, совпадёт ли он с итоговой ценой."""
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -141,14 +141,19 @@ class PriceModel:
 
 
 def choose(group, scores, threshold, explicit=False):
-    eligible = []
-    for row, score in zip(group, scores, strict=True):
-        if explicit and row.intent:
-            if row.intent < 0:
-                continue
-        elif score < threshold:
+    # Сначала решаем, какие суммы учитывать. Из них выбираем самую большую.
+    best_price = "NONE"
+    best_rank = None
+    for candidate, score in zip(group, scores, strict=True):
+        accepted = score >= threshold
+        if explicit and candidate.intent != 0:
+            accepted = candidate.intent > 0
+        if not accepted:
             continue
-        eligible.append((row, score))
-    if not eligible:
-        return "NONE"
-    return max(eligible, key=lambda pair: (pair[0].value, pair[1]))[0].text
+
+        # При равных суммах берём написание с большей оценкой модели.
+        rank = (candidate.value, score)
+        if best_rank is None or rank > best_rank:
+            best_rank = rank
+            best_price = candidate.text
+    return best_price
