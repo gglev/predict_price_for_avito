@@ -11,3 +11,8 @@ class MetricTests(unittest.TestCase):
         rows, score = evaluate(chats, lambda value: value)
         self.assertEqual([rows["Goods"][k] for k in "PTC"], [3, 3, 1])
         self.assertAlmostEqual(score, (3 + 1 / 3) / 4)
+
+    def test_bad_output(self):
+        for pred in ["", " ", None]:
+            with self.assertRaises(ValueError):
+                evaluate([dict(vertical="Goods", target="NONE", messages=[])], lambda _: pred)

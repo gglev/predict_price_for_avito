@@ -5,10 +5,16 @@ VERTICALS = ("Goods", "Transport", "Realty", "Services")
 
 
 def evaluate(chats, predict):
+    return score_pairs((chat, predict(chat["messages"])) for chat in chats)
+
+
+def score_pairs(pairs):
+    """Score an iterable of (labeled chat, prediction) pairs."""
     counts = defaultdict(Counter)
-    for chat in chats:
+    for chat, pred in pairs:
         gold = chat["target"]
-        pred = predict(chat["messages"])
+        if chat["vertical"] not in VERTICALS or not isinstance(pred, str) or not pred.strip():
+            raise ValueError("Invalid category or empty prediction")
         stats = counts[chat["vertical"]]
         stats["P"] += pred != "NONE"
         stats["T"] += gold != "NONE"
