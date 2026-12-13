@@ -12,3 +12,14 @@ def read_chats(path):
         for row in csv.DictReader(file):
             row["messages"] = json.loads(row.pop("payload"))
             yield row
+
+
+def clean_train(chats):
+    """Keep one row per ID, dropping entire groups with inconsistent data."""
+    first = {}
+    conflicts = set()
+    for chat in chats:
+        key = chat["chat_id"]
+        if first.setdefault(key, chat) != chat:
+            conflicts.add(key)
+    return [row for key, row in first.items() if key not in conflicts]
