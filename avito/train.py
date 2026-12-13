@@ -4,6 +4,7 @@ from collections import Counter
 
 from .data import DATA_DIR, clean_train, read_chats
 from .metrics import evaluate
+from .diagnostics import errors
 from .model import PriceModel, examples, choose
 from .submission import submit
 
@@ -19,17 +20,21 @@ def report(chats, predictions):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", help="Also write verified test predictions to this CSV")
+    parser.add_argument("--neighbors", action="store_true")
+    parser.add_argument("--threshold", type=float, default=0.4)
     args = parser.parse_args()
     train = clean_train(read_chats(DATA_DIR / "train.csv"))
     groups = [list(examples(x)) for x in train]
-    model = PriceModel().fit(groups, train)
+    model = PriceModel(neighbors=args.neighbors).fit(groups, train)
     for split in (["val", "test"] if args.output else ["val"]):
         chats = list(read_chats(DATA_DIR / f"{split}.csv"))
         groups = [list(examples(x)) for x in chats]
         scores = model.score(groups)
-        predictions = [choose(g, s, 0.4) for g, s in zip(groups, scores)]
+        predictions = [choose(g, s, args.threshold) for g, s in zip(groups, scores)]
         if split == "val":
             report(chats, predictions)
+            for name, counts in errors(chats, predictions).items():
+                print(name, dict(counts))
         else:
             if len(chats) != 3349:
                 raise ValueError("Unexpected test length")

@@ -21,6 +21,7 @@ class Example:
     context: str
     features: dict
     value: float
+    neighbor: str
 
 
 def normalize(text):
@@ -79,11 +80,21 @@ def examples(chat):
             "range_end": bool(re.search(r"0\s*[-–—]\s*$", left)),
             "range_start": bool(re.match(r"\s*[-–—]\s*0", right)),
         }
-        yield Example(span.text, context, features, values[i])
+        nearby = []
+        for j in (span.index - 1, span.index + 1):
+            if 0 <= j < len(messages):
+                role = "seller" if messages[j]["side"] else "buyer"
+                snippet = normalize(messages[j]["text"])
+                nearby.append(role + (snippet[-70:] if j < span.index else snippet[:70]))
+            else:
+                nearby.append("empty")
+        yield Example(span.text, context, features, values[i], "|".join(nearby))
 
 
 class PriceModel:
-    def __init__(self):
+    def __init__(self, neighbors=False):
+        self.neighbors = neighbors
+        self.dialogue = TfidfVectorizer(analyzer="char", ngram_range=(3, 5), min_df=6)
         self.vectorizer = TfidfVectorizer(analyzer="char", ngram_range=(2, 5),
                                           min_df=3, sublinear_tf=True)
         self.encoder = DictVectorizer()
@@ -93,7 +104,10 @@ class PriceModel:
         method = "fit_transform" if fit else "transform"
         context = getattr(self.vectorizer, method)([r.context for r in rows])
         metadata = getattr(self.encoder, method)([r.features for r in rows])
-        return hstack([context * 2, metadata], format="csr")
+        blocks = [context * 2, metadata]
+        if self.neighbors:
+            blocks.append(getattr(self.dialogue, method)([r.neighbor for r in rows]))
+        return hstack(blocks, format="csr")
 
     def fit(self, groups, chats):
         rows = [r for group in groups for r in group]
