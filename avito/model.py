@@ -10,6 +10,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
 from .candidates import extract
+from .cues import cues
 from .rules import OFFER, ACTION, OTHER, amount
 
 SEED = 42
@@ -29,7 +30,7 @@ def normalize(text):
     return re.sub(r"\s+", " ", re.sub(r"\d+", "0", text))
 
 
-def examples(chat):
+def examples(chat, semantic=False):
     messages = chat["messages"]
     spans = list(extract(messages))
     per_turn = Counter(s.index for s in spans)
@@ -80,6 +81,8 @@ def examples(chat):
             "range_end": bool(re.search(r"0\s*[-–—]\s*$", left)),
             "range_start": bool(re.match(r"\s*[-–—]\s*0", right)),
         }
+        if semantic:
+            features.update(cues(messages, span, left, right, values[i]))
         nearby = []
         for j in (span.index - 1, span.index + 1):
             if 0 <= j < len(messages):
