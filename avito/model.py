@@ -9,6 +9,7 @@ from sklearn.feature_extraction import DictVectorizer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
+from .boost import Boost
 from .candidates import extract
 from .cues import cues, explicit_bid
 from .rules import OFFER, ACTION, OTHER, amount
@@ -96,7 +97,11 @@ def examples(chat, semantic=False):
 
 
 class PriceModel:
-    def __init__(self, neighbors=False):
+    def __init__(self, neighbors=False, blend=0.0):
+        if not 0 <= blend <= 1:
+            raise ValueError("Blend must be between zero and one")
+        self.blend = blend
+        self.boost = Boost(SEED) if blend else None
         self.neighbors = neighbors
         self.dialogue = TfidfVectorizer(analyzer="char", ngram_range=(3, 5), min_df=6)
         self.vectorizer = TfidfVectorizer(analyzer="char", ngram_range=(2, 5),
@@ -117,14 +122,21 @@ class PriceModel:
         rows = [r for group in groups for r in group]
         y = [r.text == chat["target"] for group, chat in zip(groups, chats, strict=True)
              for r in group]
-        self.clf.fit(self.matrix(rows, fit=True), y)
+        if self.blend < 1:
+            self.clf.fit(self.matrix(rows, fit=True), y)
+        if self.boost:
+            self.boost.fit(rows, y)
         return self
 
     def score(self, groups):
         rows = [r for group in groups for r in group]
         if not rows:
             return [[] for _ in groups]
-        probs = self.clf.predict_proba(self.matrix(rows))[:, 1]
+        probs = np.zeros(len(rows))
+        if self.blend < 1:
+            probs += (1 - self.blend) * self.clf.predict_proba(self.matrix(rows))[:, 1]
+        if self.boost:
+            probs += self.blend * self.boost.predict(rows)
         return np.split(probs, np.cumsum([len(g) for g in groups])[:-1])
 
 

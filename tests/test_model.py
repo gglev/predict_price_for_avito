@@ -25,3 +25,20 @@ class ModelTests(unittest.TestCase):
                 messages = [dict(side=False, text=t) for t in text.split("|")]
                 group = list(examples(dict(vertical="Services", messages=messages)))
                 self.assertEqual(choose(group, scores, 0.3, explicit=True), expected)
+
+    def test_blend_bounds(self):
+        from avito.model import PriceModel
+        with self.assertRaises(ValueError):
+            PriceModel(blend=1.1)
+
+    def test_group_alignment(self):
+        from avito.model import PriceModel
+        chats = [dict(vertical="Goods", target=target,
+                      messages=[dict(side=False, text=text)])
+                 for text, target in [("за 500 заберу", "500"),
+                                      ("2015 год", "NONE"),
+                                      ("здравствуйте", "NONE")] * 5]
+        groups = [list(examples(x)) for x in chats]
+        scores = PriceModel().fit(groups, chats).score(groups)
+        self.assertEqual(list(map(len, scores)), [1, 1, 0] * 5)
+        self.assertGreater(scores[0][0], scores[1][0])
